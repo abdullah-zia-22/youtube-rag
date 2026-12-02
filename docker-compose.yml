@@ -1,0 +1,84 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: youtube_rag
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d youtube_rag"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      LLM_MODEL: ${LLM_MODEL:-llama3.2}
+      EMBED_MODEL: ${EMBED_MODEL:-bge-m3}
+      OLLAMA_HOST: http://host.docker.internal:11434
+      NUM_CTX: ${NUM_CTX:-4096}
+      MAX_VIDEOS: ${MAX_VIDEOS:-300}
+      FETCH_DELAY: ${FETCH_DELAY:-2.0}
+      RETRY_WAIT: ${RETRY_WAIT:-5.0}
+      DATA_DIR: /app/data/playlists
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/youtube_rag
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+    volumes:
+      - ./data:/app/data
+    ports:
+      - "127.0.0.1:8000:8000"
+
+  worker:
+    build: .
+    restart: unless-stopped
+    command: ["celery", "-A", "src.celery_app:celery_app", "worker", "--loglevel=INFO", "--pool=solo", "--concurrency=1"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      LLM_MODEL: ${LLM_MODEL:-llama3.2}
+      EMBED_MODEL: ${EMBED_MODEL:-bge-m3}
+      OLLAMA_HOST: http://host.docker.internal:11434
+      NUM_CTX: ${NUM_CTX:-4096}
+      MAX_VIDEOS: ${MAX_VIDEOS:-300}
+      FETCH_DELAY: ${FETCH_DELAY:-2.0}
+      RETRY_WAIT: ${RETRY_WAIT:-5.0}
+      DATA_DIR: /app/data/playlists
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/youtube_rag
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+    volumes:
+      - ./data:/app/data
+
+volumes:
+  postgres_data:
+  redis_data:

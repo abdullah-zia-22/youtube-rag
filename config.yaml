@@ -1,0 +1,9 @@
+llm:
+  model: llama3.2
+  num_ctx: 4096
+embedding:
+  model: bge-m3
+data:
+  directory: data/playlists
+limits:
+  max_videos: 300

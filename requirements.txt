@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+celery[redis]
+python-dotenv
+pgvector
+psycopg[binary]
+numpy
+requests
+youtube-transcript-api
+yt-dlp
